@@ -1,6 +1,6 @@
 pkgbase = freepiano-linux
 	pkgdesc = Native Linux port of FreePiano 1.8 with the built-in mdaPiano instrument
-	pkgver = 1.2.0
+	pkgver = 1.2.1
 	pkgrel = 1
 	url = https://github.com/QPRS-6/freepiano-linux
 	arch = x86_64
@@ -17,7 +17,7 @@ pkgbase = freepiano-linux
 	depends = fluidsynth
 	depends = libpulse
 	depends = hicolor-icon-theme
-	source = freepiano-linux-1.2.0.tar.gz::https://github.com/QPRS-6/freepiano-linux/releases/download/v1.2.0/freepiano-linux-1.2.0.tar.gz
-	sha256sums = a12dd5fe1c96f67f1ab714a18f54723bf429b264514399742214756ffb963972
+	source = freepiano-linux-1.2.1.tar.gz::https://github.com/QPRS-6/freepiano-linux/releases/download/v1.2.1/freepiano-linux-1.2.1.tar.gz
+	sha256sums = a59e0f8c7dde0b27b937c80d7c603a55da2cb2eacacd46be8bc390bf72b1669a
 
 pkgname = freepiano-linux
