@@ -11,6 +11,8 @@
 #include "sync.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <list>
@@ -929,6 +931,226 @@ bool write_string(const std::string& s, FILE* fp) {
 }
 
 }  // namespace
+
+namespace {
+
+struct midi_file_event_t {
+  uint64_t tick;
+  bool tempo;
+  uint32_t tempo_us;
+  uint8_t status;
+  uint8_t d1;
+  uint8_t d2;
+};
+
+bool midi_file_vlq(const std::vector<unsigned char>& data, size_t& pos, size_t end,
+                   uint32_t& value) {
+  value = 0;
+  for (int i = 0; i < 4; ++i) {
+    if (pos >= end) return false;
+    unsigned char b = data[pos++];
+    value = (value << 7) | (b & 0x7f);
+    if (!(b & 0x80)) return true;
+  }
+  return false;
+}
+
+bool midi_file_parse(const std::string& filename, std::vector<song_event_t>& out,
+                     std::string& title, std::string& error) {
+  FILE* fp = std::fopen(filename.c_str(), "rb");
+  if (!fp) { error = "Cannot open MIDI file."; return false; }
+  if (std::fseek(fp, 0, SEEK_END) != 0) { std::fclose(fp); error = "Cannot read MIDI file."; return false; }
+  long file_size = std::ftell(fp);
+  std::fseek(fp, 0, SEEK_SET);
+  if (file_size <= 0 || file_size > 128L * 1024L * 1024L) {
+    std::fclose(fp);
+    error = "MIDI file is empty or too large.";
+    return false;
+  }
+  std::vector<unsigned char> data((size_t)file_size);
+  if (std::fread(data.data(), 1, data.size(), fp) != data.size()) {
+    std::fclose(fp);
+    error = "Cannot read MIDI file.";
+    return false;
+  }
+  std::fclose(fp);
+
+  auto be16 = [&](size_t p) -> uint16_t {
+    return (uint16_t)((data[p] << 8) | data[p + 1]);
+  };
+  auto be32 = [&](size_t p) -> uint32_t {
+    return ((uint32_t)data[p] << 24) | ((uint32_t)data[p + 1] << 16) |
+           ((uint32_t)data[p + 2] << 8) | (uint32_t)data[p + 3];
+  };
+  if (data.size() < 14 || std::memcmp(data.data(), "MThd", 4) != 0) {
+    error = "Not a standard MIDI file.";
+    return false;
+  }
+  uint32_t header_len = be32(4);
+  if (header_len < 6 || 8 + (size_t)header_len > data.size()) {
+    error = "Corrupted MIDI header.";
+    return false;
+  }
+  uint16_t format = be16(8);
+  uint16_t tracks = be16(10);
+  uint16_t division = be16(12);
+  if (format > 1) { error = "MIDI format 2 is not supported."; return false; }
+  if (tracks == 0 || tracks > 1024) { error = "Invalid MIDI track count."; return false; }
+  if (division == 0 || (division & 0x8000)) {
+    error = "SMPTE MIDI timing is not supported.";
+    return false;
+  }
+
+  std::vector<midi_file_event_t> raw;
+  size_t pos = 8 + (size_t)header_len;
+  for (uint16_t t = 0; t < tracks; ++t) {
+    if (pos + 8 > data.size() || std::memcmp(data.data() + pos, "MTrk", 4) != 0) {
+      error = "Corrupted MIDI track.";
+      return false;
+    }
+    uint32_t chunk_len = be32(pos + 4);
+    size_t track_end = pos + 8 + (size_t)chunk_len;
+    if (track_end > data.size()) { error = "Corrupted MIDI track length."; return false; }
+    pos += 8;
+    uint64_t tick = 0;
+    uint8_t running = 0;
+    while (pos < track_end) {
+      uint32_t delta = 0;
+      if (!midi_file_vlq(data, pos, track_end, delta)) {
+        error = "Corrupted MIDI delta time.";
+        return false;
+      }
+      tick += delta;
+      if (pos >= track_end) { error = "Truncated MIDI event."; return false; }
+      uint8_t status = data[pos];
+      if (status < 0x80) {
+        if (!running) { error = "Running status without a previous status byte."; return false; }
+        status = running;
+      } else {
+        ++pos;
+      }
+
+      if (status == 0xff) {
+        if (pos >= track_end) { error = "Truncated MIDI meta event."; return false; }
+        uint8_t type = data[pos++];
+        uint32_t length = 0;
+        if (!midi_file_vlq(data, pos, track_end, length) || pos + length > track_end) {
+          error = "Corrupted MIDI meta event.";
+          return false;
+        }
+        if (type == 0x51 && length >= 3) {
+          uint32_t us = ((uint32_t)data[pos] << 16) | ((uint32_t)data[pos + 1] << 8) |
+                        (uint32_t)data[pos + 2];
+          if (us > 0) raw.push_back({tick, true, us, 0, 0, 0});
+        }
+        pos += length;
+        running = 0;
+        if (type == 0x2f) { pos = track_end; break; }
+        continue;
+      }
+
+      if (status == 0xf0 || status == 0xf7) {
+        uint32_t length = 0;
+        if (!midi_file_vlq(data, pos, track_end, length) || pos + length > track_end) {
+          error = "Corrupted MIDI SysEx event.";
+          return false;
+        }
+        pos += length;
+        running = 0;
+        continue;
+      }
+      if (status >= 0xf0) {
+        int count = (status == 0xf2) ? 2 : (status == 0xf1 || status == 0xf3) ? 1 : 0;
+        if (pos + (size_t)count > track_end) { error = "Truncated MIDI system event."; return false; }
+        pos += (size_t)count;
+        running = 0;
+        continue;
+      }
+
+      uint8_t type = status & 0xf0;
+      uint8_t channel = status & 0x0f;
+      int count = (type == 0xc0 || type == 0xd0) ? 1 : 2;
+      if (pos + (size_t)count > track_end) { error = "Truncated MIDI channel event."; return false; }
+      uint8_t d1 = data[pos];
+      uint8_t d2 = count == 2 ? data[pos + 1] : 0;
+      if (d1 >= 0x80 || (count == 2 && d2 >= 0x80)) {
+        error = "Invalid MIDI data byte.";
+        return false;
+      }
+      pos += (size_t)count;
+      running = status;
+      if (type == 0x90 && d2 == 0) {
+        type = 0x80;
+        d2 = 0;
+      }
+      raw.push_back({tick, false, 0, (uint8_t)(type | channel), d1, d2});
+      if (raw.size() > 2000000) { error = "MIDI file has too many events."; return false; }
+    }
+    pos = track_end;
+  }
+
+  std::stable_sort(raw.begin(), raw.end(),
+                   [](const midi_file_event_t& a, const midi_file_event_t& b) {
+                     return a.tick < b.tick;
+                   });
+
+  uint32_t tempo = 500000;
+  uint64_t last_tick = 0;
+  double ms = 0.0;
+  out.reserve(raw.size() + 1);
+  for (const auto& e : raw) {
+    if (e.tick > last_tick) {
+      ms += (double)(e.tick - last_tick) * (double)tempo / ((double)division * 1000.0);
+      last_tick = e.tick;
+      if (!std::isfinite(ms) || ms > 24.0 * 60.0 * 60.0 * 1000.0) {
+        error = "MIDI file is too long.";
+        return false;
+      }
+    }
+    if (e.tempo) {
+      tempo = e.tempo_us;
+      continue;
+    }
+    out.push_back({ms, e.status, e.d1, e.d2});
+  }
+  out.push_back({ms, SM_STOP, 0, 0, 0});
+
+  size_t slash = filename.find_last_of("/\\");
+  std::string base = slash == std::string::npos ? filename : filename.substr(slash + 1);
+  size_t dot = base.find_last_of('.');
+  if (dot != std::string::npos) base.resize(dot);
+  title = base.empty() ? "MIDI" : base;
+  return true;
+}
+
+}  // namespace
+
+int song_open_midi(const std::string& filename) {
+  fp_lock lock;
+  std::vector<song_event_t> events;
+  std::string title;
+  std::string error;
+  if (!midi_file_parse(filename, events, title, error)) {
+    config_set_last_error(error.c_str());
+    return -1;
+  }
+  song_close();
+  song_events = std::move(events);
+  song_event_count = (int)song_events.size();
+  playback_paused = false;
+  seek_suppress_notes = false;
+  play_position = -1;
+  record_position = -1;
+  song_timer = 0;
+  song_clock = 0;
+  song_play_speed = 1;
+  song_info = {};
+  song_info.version = write_version;
+  std::snprintf(song_info.title, sizeof(song_info.title), "%s", title.c_str());
+  song_info.write_protected = false;
+  song_info.compatibility = true;
+  return 0;
+}
 
 int song_open(const std::string& filename) {
   fp_lock lock;

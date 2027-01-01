@@ -27,6 +27,8 @@
   * 可选 FluidSynth + SoundFont（`.sf2` / `.sf3`），使用其它 GM 音色库。
 * **音频输出**：PortAudio（ALSA/JACK）+ PulseAudio / PipeWire 后端，自动回退。
 * **MIDI**：ALSA sequencer MIDI 输入（外部 MIDI 键盘，支持通道映射）与 MIDI 输出。
+* **MIDI 文件**：`文件 → 打开 MIDI 文件...`（`Ctrl+Shift+O`）或直接把 `.mid/.midi` 作为命令行参数打开；
+  支持格式 0/1、多轨、Tempo、Program/Control/Pitch Bend/Aftertouch，播放进度和倍速有效，可另存为 `.fpm`。
 * **可拖动播放进度条**：位于屏幕键盘和钢琴之间；有乐曲时显示播放 / 暂停 / 停止、当前进度
   和 0.5x–2.0x 倍速，拖动进度条可跳转（不会重触发中间音符），没有乐曲时整行自动隐藏。
 * **录制 / 播放 / 导出 WAV**：录制键位/延音事件，保存为 `.fpm`；可离线渲染导出 16-bit WAV。
@@ -190,7 +192,7 @@ PulseAudio，请选择 “PulseAudio / PipeWire (default)”。默认的 mdaPian
 ## AUR
 
 `packaging/aur/` 中已经准备好 AUR 包（`PKGBUILD` + `.SRCINFO`，包名 `freepiano-linux`，
-版本 1.1.0），并已用 `makepkg` 本地构建验证。提交到 AUR 后可以：
+版本 1.2.0），并已用 `makepkg` 本地构建验证。提交到 AUR 后可以：
 
 ```bash
 yay -S freepiano-linux
@@ -207,7 +209,7 @@ GitHub Releases 也提供构建好的 pacman 包（已包含 `.desktop`、图标
 
 ```bash
 # 从 https://github.com/QPRS-6/freepiano-linux/releases 下载后
-sudo pacman -U freepiano-linux-1.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U freepiano-linux-1.2.0-1-x86_64.pkg.tar.zst
 ```
 
 该包未做 GPG 签名，`pacman -U` 可能会提示确认；也可以直接用上面的 AUR 方式本地编译。

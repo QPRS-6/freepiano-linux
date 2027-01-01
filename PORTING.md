@@ -173,6 +173,21 @@ note-off，也不清空合成器。恢复时 `song_resume_playback()` 直接从�
 扫描码（`x2_key_to_dik`），因此右手键位和 Play/Rec/Stop 等功能键会落在正确位置。
 未知的新事件在 `song_output_event()` 的默认分支被忽略。
 
+### MIDI 文件导入
+
+`文件 → 打开 MIDI 文件...` 调用 `song_open_midi()`，解析标准 MIDI 文件（SMF 格式 0/1，
+最多 1024 轨），按 Tempo 将 tick 换算成毫秒，并把通道事件直接写成乐曲里的 MIDI 事件：
+
+- Note On/Off（velocity 0 当 Note Off）
+- Program Change、Control Change、Poly/Channel Pressure、Pitch Bend
+- 跳过 SysEx、歌词等 Meta 事件
+- Tempo Meta (`0x51`) 用于时间轴换算
+- 最后追加 `SM_STOP`，让播放长度和自动停止正确
+
+导入后的 MIDI 事件不经过键位映射，直接发给 MIDI/合成器；右手/左手键盘不会模拟按键，
+但钢琴窗格会按 MIDI 活动音符高亮。格式 2 和 SMPTE 时间基准不支持，会返回错误。
+`--render-song` 也可以直接渲染 `.mid/.midi`。
+
 ### 音频
 
 ```

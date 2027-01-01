@@ -352,6 +352,9 @@ void MainWindow::buildControls() {
 void MainWindow::buildMenus() {
   QMenu* file = menuBar()->addMenu(fp_tr("文件", "File"));
   file->addAction(fp_tr("打开乐曲...", "Open song..."), QKeySequence::Open, this, &MainWindow::onOpenSong);
+  auto* open_midi = file->addAction(fp_tr("打开 MIDI 文件...", "Open MIDI file..."),
+                                    QKeySequence("Ctrl+Shift+O"), this, &MainWindow::onOpenMidi);
+  open_midi->setObjectName("openMidiAction");
   file->addAction(fp_tr("保存乐曲", "Save song"), QKeySequence::Save, this, &MainWindow::onSaveSong);
   file->addAction(fp_tr("另存为...", "Save as..."), QKeySequence("Ctrl+Shift+S"), this, &MainWindow::onSaveSongAs);
   file->addSeparator();
@@ -809,16 +812,20 @@ void MainWindow::onStop() {
 void MainWindow::onOpenSong() {
   QString path = QFileDialog::getOpenFileName(
       this, fp_tr("打开乐曲", "Open song"), QString(),
-      fp_tr("FreePiano 乐曲 (*.fpm);;所有文件 (*)", "FreePiano songs (*.fpm);;All files (*)"));
+      fp_tr("FreePiano 乐曲 (*.fpm);;MIDI 文件 (*.mid *.midi);;所有文件 (*)",
+            "FreePiano songs (*.fpm);;MIDI files (*.mid *.midi);;All files (*)"));
   if (!path.isEmpty()) openSongFile(path);
 }
 
 void MainWindow::openSongFile(const QString& path) {
-  if (song_open(path.toStdString()) != 0) {
+  QString suffix = QFileInfo(path).suffix().toLower();
+  bool midi = suffix == "mid" || suffix == "midi";
+  int result = midi ? song_open_midi(path.toStdString()) : song_open(path.toStdString());
+  if (result != 0) {
     warn(QString::fromStdString(config_get_last_error()));
     return;
   }
-  song_path_ = path;
+  song_path_ = midi ? QString() : path;
   song_info_t* info = song_get_info();
   if (info->title[0] == 0) {
     std::snprintf(info->title, sizeof(info->title), "%s",
@@ -827,6 +834,13 @@ void MainWindow::openSongFile(const QString& path) {
   updateWindowTitle();
   statusBar()->showMessage(fp_tr("已打开: ", "Opened: ") + QFileInfo(path).fileName(), 4000);
   setFocus();
+}
+
+void MainWindow::onOpenMidi() {
+  QString path = QFileDialog::getOpenFileName(
+      this, fp_tr("打开 MIDI 文件", "Open MIDI file"), QString(),
+      fp_tr("MIDI 文件 (*.mid *.midi);;所有文件 (*)", "MIDI files (*.mid *.midi);;All files (*)"));
+  if (!path.isEmpty()) openSongFile(path);
 }
 
 void MainWindow::onSaveSong() {
@@ -1063,7 +1077,12 @@ void MainWindow::updateStatusBar() {
 
 void MainWindow::updateWindowTitle() {
   QString title = "FreePiano Linux";
-  if (!song_path_.isEmpty()) title += "  —  " + QFileInfo(song_path_).fileName();
+  if (!song_path_.isEmpty()) {
+    title += "  —  " + QFileInfo(song_path_).fileName();
+  } else {
+    song_info_t* info = song_get_info();
+    if (info && info->title[0]) title += "  —  " + QString::fromUtf8(info->title);
+  }
   if (song_is_recording()) title += fp_tr("  [录制中]", "  [recording]");
   else if (song_is_paused()) title += fp_tr("  [已暂停]", "  [paused]");
   setWindowTitle(title);

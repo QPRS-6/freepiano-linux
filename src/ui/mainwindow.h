@@ -45,6 +45,7 @@ class MainWindow : public QMainWindow {
   void onRecord();
   void onStop();
   void onOpenSong();
+  void onOpenMidi();
   void onSaveSong();
   void onSaveSongAs();
   void onExportWav();

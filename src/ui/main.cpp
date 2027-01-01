@@ -230,6 +230,36 @@ int run_selftest() {
 
   song_close();
 
+  // Standard MIDI file import: one quarter note at 500000 us/quarter and
+  // 480 ticks/quarter is 500 ms long.
+  {
+    static const unsigned char midi[] = {
+        0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0,
+        0x4d, 0x54, 0x72, 0x6b, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0xc0, 0x00,
+        0x00, 0x90, 0x3c, 0x64,
+        0x83, 0x60, 0x80, 0x3c, 0x00,
+        0x00, 0xff, 0x2f, 0x00,
+    };
+    std::string midi_path = config_config_dir() + "/selftest.mid";
+    {
+      std::ofstream midi_file(midi_path, std::ios::binary | std::ios::trunc);
+      midi_file.write((const char*)midi, sizeof(midi));
+    }
+    check(song_open_midi(midi_path) == 0, "standard MIDI file opens");
+    check(song_get_event_count() >= 3, "MIDI import creates events");
+    check(song_get_length() == 500, "MIDI tempo maps to 500 ms");
+    song_start_playback();
+    check(song_is_playing(), "MIDI playback starts");
+    song_update(10);
+    check(midi_any_note_active(60), "MIDI note starts");
+    song_update(600);
+    check(!midi_any_note_active(60), "MIDI note stops");
+    check(!song_is_playing(), "MIDI playback finishes");
+    song_close();
+    std::filesystem::remove(midi_path, ec);
+  }
+
   // Setting groups: two groups with different bindings must survive a
   // save -> clear -> parse round-trip.
   {
@@ -425,7 +455,10 @@ int main(int argc, char** argv) {
   if (!render_song.isEmpty() && !render_wav.isEmpty()) {
     config_set_output_type(OUTPUT_TYPE_NULL);
     engine_apply_config();
-    if (song_open(render_song.toStdString()) != 0) {
+    bool render_midi = render_song.endsWith(".mid", Qt::CaseInsensitive) ||
+                       render_song.endsWith(".midi", Qt::CaseInsensitive);
+    if ((render_midi ? song_open_midi(render_song.toStdString())
+                      : song_open(render_song.toStdString())) != 0) {
       std::fprintf(stderr, "cannot open %s: %s\n", render_song.toUtf8().constData(),
                    config_get_last_error());
       engine_shutdown();
@@ -916,6 +949,11 @@ int main(int argc, char** argv) {
                 group_copy_ok ? "ok" : "FAIL");
     if (!group_copy_ok) ++failures;
 
+    auto* open_midi_action = window.findChild<QAction*>("openMidiAction");
+    bool midi_ui_ok = open_midi_action != nullptr;
+    std::printf("  [%s] open MIDI file action is available\n", midi_ui_ok ? "ok" : "FAIL");
+    if (!midi_ui_ok) ++failures;
+
     std::printf("%s (%d failure%s)\n", failures == 0 ? "UI TEST PASSED" : "UI TEST FAILED",
                 failures, failures == 1 ? "" : "s");
     engine_shutdown();
@@ -959,7 +997,9 @@ int main(int argc, char** argv) {
       const QString arg = args.at(i);
       if (value_flags.contains(arg)) { ++i; continue; }
       if (arg.startsWith("-")) continue;
-      if (arg.endsWith(".fpm", Qt::CaseInsensitive)) {
+      if (arg.endsWith(".fpm", Qt::CaseInsensitive) ||
+          arg.endsWith(".mid", Qt::CaseInsensitive) ||
+          arg.endsWith(".midi", Qt::CaseInsensitive)) {
         window.openSongFile(arg);
       } else if (arg.endsWith(".map", Qt::CaseInsensitive)) {
         if (config_set_keymap(arg.toStdString()) == 0) {

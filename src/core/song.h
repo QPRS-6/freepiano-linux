@@ -47,6 +47,7 @@ double song_get_play_speed();
 void song_set_play_speed(double speed);
 
 int song_open(const std::string& filename);
+int song_open_midi(const std::string& filename);
 int song_save(const std::string& filename);
 void song_close();
 int song_open_lyt(const std::string& filename);
