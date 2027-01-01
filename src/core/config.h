@@ -91,6 +91,10 @@ void config_set_key_signature(char key);
 char config_get_key_signature();
 void config_set_key_mode(uint8_t mode);
 uint8_t config_get_key_mode();
+// -1 = automatic root (C for major, A for natural minor), 0..11 = explicit pitch class.
+void config_set_key_root(int root);
+int config_get_key_root();
+int config_get_key_root_resolved();
 // Semitone offset of a key-signature degree in the given scale mode.
 int config_key_signature_offset(int value, uint8_t mode);
 int config_get_key_signature_offset();

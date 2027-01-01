@@ -426,6 +426,22 @@ void song_output_event(byte a, byte b, byte c, byte d) {
       break;
     }
 
+    case SM_KEY_ROOT: {
+      byte op = b;
+      char change = (char)c;
+      int value = config_get_key_root();
+      if (op & SM_VALUE_SYNC) {
+        sync_event_add(SONG_SYNC_FLAG_KEYDOWN, a, (byte)(op & ~SM_VALUE_SYNC), c, 0);
+        return;
+      }
+      if ((op & 0x0f) == SM_VALUE_PRESS) delay_event_add(fixed_delay_timer, a, SM_VALUE_SET, (byte)value, 0);
+      value = translate_value(op, value, change);
+      if (value < 0) value = -1;
+      else value = clamp_value(value, 0, 11);
+      config_set_key_root(value);
+      break;
+    }
+
     case SM_TRANSPOSE: {
       int ch = b;
       byte op = c;
@@ -664,6 +680,7 @@ void song_start_record() {
     song_add_event(0, SM_SETTING_GROUP, SM_VALUE_SET, (byte)i, 0);
     song_add_event(0, SM_KEY_SIGNATURE, SM_VALUE_SET, (byte)config_get_key_signature(), 0);
     song_add_event(0, SM_KEY_MODE, SM_VALUE_SET, (byte)config_get_key_mode(), 0);
+    song_add_event(0, SM_KEY_ROOT, SM_VALUE_SET, (byte)config_get_key_root(), 0);
 
     for (int ch = SM_INPUT_0; ch <= SM_INPUT_MAX; ++ch) {
       if (config_get_key_octshift((byte)ch))

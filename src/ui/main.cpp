@@ -137,6 +137,22 @@ int run_selftest() {
   check(config_key_signature_offset(-4, KEY_MODE_MINOR) == -7,
         "minor key degree -4 is a fifth below");
 
+  config_set_key_mode(KEY_MODE_MAJOR);
+  config_set_key_root(8);
+  config_set_key_signature(0);
+  check(config_get_key_root_resolved() == 8 && config_get_key_signature_offset() == 8,
+        "Ab major root transposes to Ab");
+  config_set_key_signature(1);
+  check(config_get_key_signature_offset() == 10, "Ab major degree 1 is Bb");
+  config_set_key_root(-1);
+  config_set_key_signature(0);
+  check(config_get_key_root_resolved() == 0 && config_get_key_signature_offset() == 0,
+        "automatic major root is C");
+  config_set_key_mode(KEY_MODE_MINOR);
+  check(config_get_key_root_resolved() == 9 && config_get_key_signature_offset() == 0,
+        "automatic minor root is A");
+  config_set_key_mode(KEY_MODE_MAJOR);
+
   // Key event -> note on C3 (48)
   song_send_event(SM_SYSTEM, SMS_KEY_EVENT, DIK_A, 1, false);
   check(midi_any_note_active(48), "pressing A produces C3");
@@ -145,6 +161,7 @@ int run_selftest() {
 
   // Record a short performance and round-trip it through the .fpm format.
   config_set_key_mode(KEY_MODE_MINOR);
+  config_set_key_root(8);
   config_bind_clear_keydown(DIK_F12);
   config_bind_add_keydown(DIK_F12, key_bind_t(SM_NOTE_ON, 0, 64, 100));
   std::string song_path = config_config_dir() + "/selftest.fpm";
@@ -189,6 +206,7 @@ int run_selftest() {
   check(song_is_playing(), "playback starts");
   check(config_get_key_mode() == KEY_MODE_MINOR,
         "key mode survives .fpm round-trip");
+  check(config_get_key_root() == 8, "key root survives .fpm round-trip");
   int guard = 0;
   while (song_is_playing() && guard++ < 2000) song_update(25);
   check(!song_is_playing(), "playback finishes");
@@ -198,6 +216,7 @@ int run_selftest() {
         "song playback restores the user key map");
   config_set_keymap("freepiano.map");
   config_set_key_mode(KEY_MODE_MAJOR);
+  config_set_key_root(-1);
 
   // Pause freezes the position; resume fast-forwards back to it.
   song_start_playback();
@@ -755,6 +774,7 @@ int main(int argc, char** argv) {
     auto* speed_combo = window.findChild<QComboBox*>("speedCombo");
     auto* key_spin = window.findChild<QSpinBox*>("keySignatureSpin");
     auto* key_mode_combo = window.findChild<QComboBox*>("keyModeCombo");
+    auto* key_root_combo = window.findChild<QComboBox*>("keyRootCombo");
     auto* octave0 = window.findChild<QSpinBox*>("octave0Spin");
     auto* octave1 = window.findChild<QSpinBox*>("octave1Spin");
     QMetaObject::invokeMethod(&window, "tick", Qt::DirectConnection);
@@ -925,6 +945,41 @@ int main(int argc, char** argv) {
     }
     std::printf("  [%s] minor mode labels and transposition\n", mode_ok ? "ok" : "FAIL");
     if (!mode_ok) ++failures;
+
+    bool root_ok = key_root_combo && key_mode_combo && key_spin;
+    if (root_ok) {
+      key_mode_combo->setCurrentIndex(key_mode_combo->findData(KEY_MODE_MAJOR));
+      key_spin->setValue(0);
+      int ab_index = key_root_combo->findData(8);
+      key_root_combo->setCurrentIndex(ab_index);
+      root_ok = ab_index >= 0 && config_get_key_root() == 8 &&
+                config_get_key_root_resolved() == 8 &&
+                key_root_combo->itemText(ab_index) == "Ab" &&
+                key_spin->text() == "Ab(0)" &&
+                config_get_key_signature_offset() == 8;
+      key_spin->setValue(1);
+      root_ok = root_ok && key_spin->text() == "Bb(1)" &&
+                config_get_key_signature_offset() == 10;
+      key_spin->setValue(2);
+      root_ok = root_ok && key_spin->text() == "C(2)" &&
+                config_get_key_signature_offset() == 12;
+      key_spin->setValue(-4);
+      root_ok = root_ok && key_spin->text() == "Db(-4)" &&
+                config_get_key_signature_offset() == 1;
+      key_spin->setValue(7);
+      root_ok = root_ok && key_spin->text() == "Ab(7)" &&
+                config_get_key_signature_offset() == 20;
+      key_spin->setValue(0);
+      key_mode_combo->setCurrentIndex(key_mode_combo->findData(KEY_MODE_MINOR));
+      root_ok = root_ok && key_spin->text() == "G#(0)" &&
+                key_root_combo->itemText(ab_index) == "G#";
+      key_mode_combo->setCurrentIndex(key_mode_combo->findData(KEY_MODE_MAJOR));
+      config_set_key_root(-1);
+      window.syncControls();
+      key_spin->setValue(0);
+    }
+    std::printf("  [%s] Ab major root labels and transposition\n", root_ok ? "ok" : "FAIL");
+    if (!root_ok) ++failures;
 
     bool octave_ok = octave0 && octave1 && octave0->minimum() == -3 &&
                      octave0->maximum() == 3 && octave0->text() == "0" &&

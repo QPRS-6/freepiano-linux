@@ -43,6 +43,7 @@ static const name_t bind_names[] = {
 static const name_t action_names[] = {
   { "KeySignature", SM_KEY_SIGNATURE },
   { "KeyMode", SM_KEY_MODE },
+  { "KeyRoot", SM_KEY_ROOT },
   { "Octave", SM_OCTAVE },
   { "Velocity", SM_VELOCITY },
   { "Channel", SM_CHANNEL },
@@ -68,6 +69,7 @@ static const name_t action_names[] = {
 
   { "曲调", SM_KEY_SIGNATURE },
   { "调式", SM_KEY_MODE },
+  { "调根", SM_KEY_ROOT },
   { "八度", SM_OCTAVE },
   { "力度", SM_VELOCITY },
   { "通道", SM_CHANNEL },
@@ -189,6 +191,7 @@ struct setting_t {
   uint8_t key_channel[16];
   int8_t key_signature;
   uint8_t key_mode;
+  int8_t key_root;
   uint8_t follow_key[16];
   int16_t midi_program[16];
   int16_t midi_controller[16][128];
@@ -198,6 +201,7 @@ struct setting_t {
   void clear() {
     key_signature = 0;
     key_mode = KEY_MODE_MAJOR;
+    key_root = -1;
     keydown_map.clear();
     keyup_map.clear();
     for (auto& l : key_label) {
@@ -784,6 +788,25 @@ uint8_t config_get_key_mode() {
   return settings[current_setting].key_mode;
 }
 
+void config_set_key_root(int root) {
+  fp_lock lock;
+  if (root < 0) root = -1;
+  else if (root > 11) root = 11;
+  settings[current_setting].key_root = (int8_t)root;
+}
+
+int config_get_key_root() {
+  fp_lock lock;
+  return (int)settings[current_setting].key_root;
+}
+
+int config_get_key_root_resolved() {
+  fp_lock lock;
+  int root = (int)settings[current_setting].key_root;
+  if (root >= 0 && root <= 11) return root;
+  return settings[current_setting].key_mode == KEY_MODE_MINOR ? 9 : 0;
+}
+
 int config_key_signature_offset(int value, uint8_t mode) {
   static const int major[12] = {-7, -5, -3, -1, 0, 2, 4, 5, 7, 9, 11, 12};
   static const int minor[12] = {-7, -5, -4, -2, 0, 2, 3, 5, 7, 8, 10, 12};
@@ -791,7 +814,12 @@ int config_key_signature_offset(int value, uint8_t mode) {
   return (mode == KEY_MODE_MINOR ? minor : major)[v];
 }
 int config_get_key_signature_offset() {
-  return config_key_signature_offset(config_get_key_signature(), config_get_key_mode());
+  uint8_t mode = config_get_key_mode();
+  int offset = config_key_signature_offset(config_get_key_signature(), mode);
+  int root = config_get_key_root_resolved();
+  int reference = mode == KEY_MODE_MINOR ? 9 : 0;
+  offset += (root - reference + 12) % 12;
+  return offset;
 }
 
 void config_set_key_transpose(uint8_t channel, char transpose) {
@@ -991,6 +1019,7 @@ std::string config_default_keylabel(key_bind_t bind) {
     case SM_MODULATION: return std::string("Mod") + op_suffix(bind.c, (int8_t)bind.d);
     case SM_KEY_SIGNATURE: return std::string("Key") + op_suffix(bind.b, (int8_t)bind.c);
     case SM_KEY_MODE: return std::string("Mode") + op_suffix(bind.b, (int8_t)bind.c);
+    case SM_KEY_ROOT: return std::string("Root") + op_suffix(bind.b, (int8_t)bind.c);
     case SM_TRANSPOSE: return std::string("Trsp") + op_suffix(bind.c, (int8_t)bind.d);
     case SM_FOLLOW_KEY: return "Follow";
     case SM_OCTAVE: return std::string("Oct") + op_suffix(bind.c, (int8_t)bind.d);
@@ -1028,6 +1057,7 @@ static bool parse_event(Parser& p, key_bind_t* e) {
 
     case SM_KEY_SIGNATURE:
     case SM_KEY_MODE:
+    case SM_KEY_ROOT:
     case SM_VOLUME:
     case SM_SETTING_GROUP: {
       uint32_t op = SM_VALUE_SET;
@@ -1380,6 +1410,7 @@ std::string print_event(const key_bind_t& e) {
   switch (e.a) {
     case SM_KEY_SIGNATURE:
     case SM_KEY_MODE:
+    case SM_KEY_ROOT:
     case SM_VOLUME:
     case SM_SETTING_GROUP:
       out += "\t" + print_op(e.b) + "\t" + std::to_string((int8_t)e.c);
@@ -1447,6 +1478,7 @@ static void append_key_settings(std::string& out) {
   uint32_t group = config_get_setting_group();
   out += print_event(key_bind_t(SM_KEY_SIGNATURE, SM_VALUE_SET, (uint8_t)config_get_key_signature(), 0)) + "\n";
   out += print_event(key_bind_t(SM_KEY_MODE, SM_VALUE_SET, (uint8_t)config_get_key_mode(), 0)) + "\n";
+  out += print_event(key_bind_t(SM_KEY_ROOT, SM_VALUE_SET, (uint8_t)config_get_key_root(), 0)) + "\n";
 
   for (int ch = SM_INPUT_0; ch <= SM_INPUT_MAX; ++ch) {
     int v = config_get_key_octshift((uint8_t)ch);

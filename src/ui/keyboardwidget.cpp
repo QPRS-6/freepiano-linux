@@ -19,16 +19,28 @@
 
 namespace {
 
-QString doh_name(int note, uint8_t mode) {
-  // Major uses C as 1; A natural minor uses A as 1, so the same pitch class
-  // gets a different degree number.
-  static const char* major[12] = {"1", "#1", "2", "#2", "3", "4",
-                                  "#4", "5", "#5", "6", "#6", "7"};
-  static const char* minor[12] = {"3", "#3", "4", "#4", "5", "6",
-                                  "#6", "7", "#7", "1", "#1", "2"};
+QString doh_name(int note, uint8_t mode, int root) {
+  // Number the notes of the selected key: degree 1 is the selected root.
+  static const int major_steps[7] = {0, 2, 4, 5, 7, 9, 11};
+  static const int minor_steps[7] = {0, 2, 3, 5, 7, 8, 10};
+  static const char* degrees[7] = {"1", "2", "3", "4", "5", "6", "7"};
   if (note < 0) note = 0;
   if (note > 127) note = 127;
-  return QString::fromLatin1((mode == KEY_MODE_MINOR ? minor : major)[note % 12]);
+  int pc = note % 12;
+  int root_pc = ((root % 12) + 12) % 12;
+  const int* steps = mode == KEY_MODE_MINOR ? minor_steps : major_steps;
+  int scale_pc[7];
+  for (int i = 0; i < 7; ++i) scale_pc[i] = (root_pc + steps[i]) % 12;
+  for (int i = 0; i < 7; ++i) {
+    if (scale_pc[i] == pc) return QString::fromLatin1(degrees[i]);
+  }
+  for (int i = 0; i < 7; ++i) {
+    if ((scale_pc[i] + 1) % 12 == pc) return QString("#") + degrees[i];
+  }
+  for (int i = 0; i < 7; ++i) {
+    if ((scale_pc[i] + 11) % 12 == pc) return QString("b") + degrees[i];
+  }
+  return QString::number(pc + 1);
 }
 
 }  // namespace
@@ -155,12 +167,20 @@ QString KeyboardWidget::label_for_key(uint8_t code, bool* is_note) const {
       int ch = e.b;
       int note = e.c + config_get_key_octshift((uint8_t)ch) * 12 + config_get_key_transpose((uint8_t)ch);
       int display = config_get_note_display();
-      if (display == NOTE_DIAPLAY_FIXED_DOH) note += config_get_key_signature_offset();
+      int mode = config_get_key_mode();
+      // Relative numbered notation labels the physical key in the base
+      // C-major/A-minor scale; fixed numbered notation labels the sounding
+      // note in the selected root.
+      int root = mode == KEY_MODE_MINOR ? 9 : 0;
+      if (display == NOTE_DIAPLAY_FIXED_DOH) {
+        note += config_get_key_signature_offset();
+        root = config_get_key_root_resolved();
+      }
       if (display == NOTE_DISPLAY_NAME) {
         return QString::fromLatin1(config_get_note_name((uint8_t)clamp_value(note, 0, 127)));
       }
       *is_note = true;
-      return doh_name(note, config_get_key_mode());
+      return doh_name(note, mode, root);
     }
     return QString::fromStdString(config_default_keylabel(e));
   }
@@ -171,12 +191,17 @@ QString KeyboardWidget::label_for_key(uint8_t code, bool* is_note) const {
     if (e.a == SM_NOTE_ON || e.a == SM_NOTE_OFF) {
       int note = e.c;
       int display = config_get_note_display();
-      if (display == NOTE_DIAPLAY_FIXED_DOH) note += config_get_key_signature_offset();
+      int mode = config_get_key_mode();
+      int root = mode == KEY_MODE_MINOR ? 9 : 0;
+      if (display == NOTE_DIAPLAY_FIXED_DOH) {
+        note += config_get_key_signature_offset();
+        root = config_get_key_root_resolved();
+      }
       if (display == NOTE_DISPLAY_NAME) {
         return QString::fromLatin1(config_get_note_name((uint8_t)clamp_value(note, 0, 127)));
       }
       *is_note = true;
-      return doh_name(note, config_get_key_mode());
+      return doh_name(note, mode, root);
     }
     return QString::fromStdString(config_default_keylabel(e));
   }

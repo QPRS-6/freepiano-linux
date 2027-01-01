@@ -58,6 +58,7 @@ class MainWindow : public QMainWindow {
   void onNewGroupCopy();
   void onKeySignatureChanged(int value);
   void onKeyModeChanged(int index);
+  void onKeyRootChanged(int index);
   void onVelocityChanged();
   void onOctaveChanged();
   void onVolumeChanged(int value);
@@ -72,6 +73,7 @@ class MainWindow : public QMainWindow {
   void buildMenus();
   void updateStatusBar();
   void updateWindowTitle();
+  void updateKeyRootItems();
   void warn(const QString& text);
 
   KeyboardWidget* keyboard_ = nullptr;
@@ -98,6 +100,7 @@ class MainWindow : public QMainWindow {
   QAction* new_group_action_ = nullptr;
   QSpinBox* key_sign_spin_ = nullptr;
   QComboBox* key_mode_combo_ = nullptr;
+  QComboBox* key_root_combo_ = nullptr;
   QSpinBox* vel0_spin_ = nullptr;
   QSpinBox* vel1_spin_ = nullptr;
   QSpinBox* oct0_spin_ = nullptr;

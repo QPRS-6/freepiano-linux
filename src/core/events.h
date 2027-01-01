@@ -39,6 +39,7 @@
 #define SM_SUSTAIN                0x18
 #define SM_MODULATION             0x19
 #define SM_FOLLOW_KEY             0x1a
+#define SM_KEY_ROOT               0x1e
 #define SM_KEY_MODE               0x1f
 
 // MIDI messages

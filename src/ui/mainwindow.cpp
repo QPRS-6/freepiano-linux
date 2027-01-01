@@ -65,15 +65,48 @@ QFrame* separator(QWidget* parent) {
   return line;
 }
 
-QString key_label(int value, int mode) {
-  // -4..7 maps to diatonic degrees in C major or A natural minor.
-  static const char* major[12] = {"F", "G", "A", "B", "C", "D",
-                                  "E", "F", "G", "A", "B", "C"};
-  static const char* minor[12] = {"D", "E", "F", "G", "A", "B",
-                                  "C", "D", "E", "F", "G", "A"};
-  int v = std::clamp(value, -4, 7);
-  return QString::fromLatin1((mode == KEY_MODE_MINOR ? minor : major)[v + 4]) +
-         "(" + QString::number(value) + ")";
+
+static const char* const kMajorScaleNames[12][7] = {
+  {"C", "D", "E", "F", "G", "A", "B"},
+  {"Db", "Eb", "F", "Gb", "Ab", "Bb", "C"},
+  {"D", "E", "F#", "G", "A", "B", "C#"},
+  {"Eb", "F", "G", "Ab", "Bb", "C", "D"},
+  {"E", "F#", "G#", "A", "B", "C#", "D#"},
+  {"F", "G", "A", "Bb", "C", "D", "E"},
+  {"F#", "G#", "A#", "B", "C#", "D#", "E#"},
+  {"G", "A", "B", "C", "D", "E", "F#"},
+  {"Ab", "Bb", "C", "Db", "Eb", "F", "G"},
+  {"A", "B", "C#", "D", "E", "F#", "G#"},
+  {"Bb", "C", "D", "Eb", "F", "G", "A"},
+  {"B", "C#", "D#", "E", "F#", "G#", "A#"},
+};
+static const char* const kMinorScaleNames[12][7] = {
+  {"C", "D", "Eb", "F", "G", "Ab", "Bb"},
+  {"C#", "D#", "E", "F#", "G#", "A", "B"},
+  {"D", "E", "F", "G", "A", "Bb", "C"},
+  {"Eb", "F", "Gb", "Ab", "Bb", "Cb", "Db"},
+  {"E", "F#", "G", "A", "B", "C", "D"},
+  {"F", "G", "Ab", "Bb", "C", "Db", "Eb"},
+  {"F#", "G#", "A", "B", "C#", "D", "E"},
+  {"G", "A", "Bb", "C", "D", "Eb", "F"},
+  {"G#", "A#", "B", "C#", "D#", "E", "F#"},
+  {"A", "B", "C", "D", "E", "F", "G"},
+  {"Bb", "C", "Db", "Eb", "F", "Gb", "Ab"},
+  {"B", "C#", "D", "E", "F#", "G", "A"},
+};
+
+const char* key_root_name(int root, int mode) {
+  root = std::clamp(root, 0, 11);
+  return (mode == KEY_MODE_MINOR ? kMinorScaleNames : kMajorScaleNames)[root][0];
+}
+
+QString key_label(int value, int mode, int root) {
+  // -4..7 maps to scale degrees relative to the selected root.  Degree 0 is
+  // the root, -1 the seventh below it, and 7 the octave.
+  root = std::clamp(root, 0, 11);
+  const auto& names = mode == KEY_MODE_MINOR ? kMinorScaleNames : kMajorScaleNames;
+  int degree = ((value % 7) + 7) % 7;
+  return QString::fromLatin1(names[root][degree]) + "(" + QString::number(value) + ")";
 }
 
 class KeySpinBox : public QSpinBox {
@@ -90,7 +123,7 @@ class KeySpinBox : public QSpinBox {
 
  protected:
   QString textFromValue(int value) const override {
-    return key_label(value, config_get_key_mode());
+    return key_label(value, config_get_key_mode(), config_get_key_root_resolved());
   }
 };
 
@@ -178,13 +211,22 @@ void MainWindow::buildControls() {
   connect(key_sign_spin_, SIGNAL(valueChanged(int)), this, SLOT(onKeySignatureChanged(int)));
   bar->addWidget(key_sign_spin_);
 
+  key_root_combo_ = new QComboBox(central);
+  key_root_combo_->setObjectName("keyRootCombo");
+  for (int root = 0; root < 12; ++root) key_root_combo_->addItem(QString(), root);
+  key_root_combo_->setFixedWidth(74);
+  key_root_combo_->setFocusPolicy(Qt::NoFocus);
+  key_root_combo_->setToolTip(fp_tr("调根（根音），大调默认 C、小调默认 A", "Key root (C default for major, A for minor)"));
+  connect(key_root_combo_, SIGNAL(currentIndexChanged(int)), this, SLOT(onKeyRootChanged(int)));
+  bar->addWidget(key_root_combo_);
+
   key_mode_combo_ = new QComboBox(central);
   key_mode_combo_->setObjectName("keyModeCombo");
   key_mode_combo_->addItem(fp_tr("大调", "Major"), KEY_MODE_MAJOR);
   key_mode_combo_->addItem(fp_tr("小调", "Minor"), KEY_MODE_MINOR);
   key_mode_combo_->setFixedWidth(64);
   key_mode_combo_->setFocusPolicy(Qt::NoFocus);
-  key_mode_combo_->setToolTip(fp_tr("大调 / A 自然小调", "Major / A natural minor"));
+  key_mode_combo_->setToolTip(fp_tr("大调 / 自然小调", "Major / natural minor"));
   connect(key_mode_combo_, SIGNAL(currentIndexChanged(int)), this, SLOT(onKeyModeChanged(int)));
   bar->addWidget(key_mode_combo_);
 
@@ -502,6 +544,7 @@ void MainWindow::syncControls() {
   QSignalBlocker b7(program_spin_);
   QSignalBlocker b8(volume_slider_);
   QSignalBlocker b9(key_mode_combo_);
+  QSignalBlocker b10(key_root_combo_);
 
   int groups = (int)config_get_setting_group_count();
   group_spin_->setRange(0, std::max(0, groups - 1));
@@ -509,6 +552,7 @@ void MainWindow::syncControls() {
   key_sign_spin_->setValue(config_get_key_signature());
   int mode_index = key_mode_combo_->findData((int)config_get_key_mode());
   if (mode_index >= 0) key_mode_combo_->setCurrentIndex(mode_index);
+  updateKeyRootItems();
   static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
   vel0_spin_->setValue(config_get_key_velocity(0));
   vel1_spin_->setValue(config_get_key_velocity(1));
@@ -551,6 +595,15 @@ void MainWindow::tick() {
     QSignalBlocker block(key_mode_combo_);
     int mode_index = key_mode_combo_->findData((int)config_get_key_mode());
     if (mode_index >= 0) key_mode_combo_->setCurrentIndex(mode_index);
+    updateKeyRootItems();
+    static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
+    keyboard_->update();
+  }
+  if (key_root_combo_ &&
+      config_get_key_root_resolved() != key_root_combo_->currentData().toInt()) {
+    QSignalBlocker block(key_root_combo_);
+    int root_index = key_root_combo_->findData(config_get_key_root_resolved());
+    if (root_index >= 0) key_root_combo_->setCurrentIndex(root_index);
     static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
     keyboard_->update();
   }
@@ -1007,9 +1060,29 @@ void MainWindow::onKeySignatureChanged(int value) {
 void MainWindow::onKeyModeChanged(int index) {
   int mode = key_mode_combo_->itemData(index).toInt();
   config_set_key_mode((uint8_t)mode);
+  updateKeyRootItems();
   static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
   keyboard_->update();
   setFocus();
+}
+
+void MainWindow::onKeyRootChanged(int index) {
+  int root = key_root_combo_->itemData(index).toInt();
+  config_set_key_root(root);
+  static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
+  keyboard_->update();
+  setFocus();
+}
+
+void MainWindow::updateKeyRootItems() {
+  if (!key_root_combo_) return;
+  QSignalBlocker block(key_root_combo_);
+  int mode = (int)config_get_key_mode();
+  for (int root = 0; root < 12; ++root) {
+    key_root_combo_->setItemText(root, QString::fromUtf8(key_root_name(root, mode)));
+  }
+  int root_index = key_root_combo_->findData(config_get_key_root_resolved());
+  if (root_index >= 0) key_root_combo_->setCurrentIndex(root_index);
 }
 
 void MainWindow::onVelocityChanged() {
