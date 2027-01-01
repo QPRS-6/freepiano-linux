@@ -1,6 +1,6 @@
 # Maintainer: QPRS-6 <qprsyyds@gmail.com>
 pkgname=freepiano-linux
-pkgver=1.2.1
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="Native Linux port of FreePiano 1.8 with the built-in mdaPiano instrument"
 arch=('x86_64')
@@ -9,7 +9,7 @@ license=('BSD-3-Clause' 'MIT')
 depends=('qt6-base' 'qt6-wayland' 'portaudio' 'alsa-lib' 'zlib' 'fluidsynth' 'libpulse' 'hicolor-icon-theme')
 makedepends=('cmake' 'ninja' 'pkgconf')
 source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz")
-sha256sums=('a59e0f8c7dde0b27b937c80d7c603a55da2cb2eacacd46be8bc390bf72b1669a')
+sha256sums=('369ec93a88ab4b14b3ff0e8c1b6b30a536265a2fe71dc27e44e5f7cc422fc688')
 
 build() {
   cmake -S "$pkgname-$pkgver" -B build \
