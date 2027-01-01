@@ -36,6 +36,9 @@ static int record_position = -1;
 static bool playback_paused = false;
 static bool seek_suppress_notes = false;
 static int song_event_count = 0;
+static bool playback_keymap_saved = false;
+static std::string playback_keymap_text;
+static uint32_t playback_keymap_group = 0;
 
 static double song_timer = 0;
 static double song_play_speed = 1;
@@ -738,6 +741,18 @@ void song_stop_record() {
 
 bool song_is_recording() { fp_lock lock; return record_position >= 0; }
 
+static bool song_has_keyboard_events() {
+  for (int i = 0; i < song_event_count; ++i) {
+    const song_event_t& e = song_events[i];
+    if (e.a != SM_SYSTEM) continue;
+    if (e.b == SMS_KEY_MAP || e.b == SMS_KEY_EVENT ||
+        e.b == SMS_KEY_LABEL || e.b == SMS_KEY_COLOR) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void song_start_playback() {
   fp_lock lock;
   if (song_event_count <= 0) return;
@@ -749,8 +764,15 @@ void song_start_playback() {
   song_clock = 0;
   play_position = 0;
 
-  config_set_setting_group_count(1);
-  config_clear_key_setting();
+  if (song_has_keyboard_events()) {
+    if (!playback_keymap_saved) {
+      playback_keymap_text = config_save_keymap();
+      playback_keymap_group = config_get_setting_group();
+      playback_keymap_saved = true;
+    }
+    config_set_setting_group_count(1);
+    config_clear_key_setting();
+  }
 
   song_update(0);
 }
@@ -760,6 +782,14 @@ void song_stop_playback() {
   playback_paused = false;
   song_reset_event();
   play_position = -1;
+  if (playback_keymap_saved) {
+    std::string text = std::move(playback_keymap_text);
+    uint32_t group = playback_keymap_group;
+    playback_keymap_saved = false;
+    playback_keymap_text.clear();
+    if (!text.empty()) config_apply_keymap_text(text);
+    config_set_setting_group(group);
+  }
 }
 
 bool song_is_playing() { fp_lock lock; return play_position >= 0 && !playback_paused; }

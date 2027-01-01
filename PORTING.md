@@ -188,6 +188,11 @@ note-off，也不清空合成器。恢复时 `song_resume_playback()` 直接从�
 但钢琴窗格会按 MIDI 活动音符高亮。格式 2 和 SMPTE 时间基准不支持，会返回错误。
 `--render-song` 也可以直接渲染 `.mid/.midi`。
 
+播放键位保护：`song_start_playback()` 在播放包含键位映射事件的歌曲前，会用
+`config_save_keymap()` 保存当前分组/键位到内存；`song_stop_playback()`（包括播放结束、
+停止、关闭歌曲、打开另一个文件）会恢复。没有键位事件的歌曲（MIDI 导入以及另存的 MIDI）
+完全跳过清空键位和分组，因此加载/播放 MIDI 不会改动用户的键位。
+
 ### 音频
 
 ```

@@ -145,6 +145,8 @@ int run_selftest() {
 
   // Record a short performance and round-trip it through the .fpm format.
   config_set_key_mode(KEY_MODE_MINOR);
+  config_bind_clear_keydown(DIK_F12);
+  config_bind_add_keydown(DIK_F12, key_bind_t(SM_NOTE_ON, 0, 64, 100));
   std::string song_path = config_config_dir() + "/selftest.fpm";
   song_start_record();
   song_send_event(SM_SYSTEM, SMS_KEY_EVENT, DIK_A, 1, true);
@@ -190,6 +192,11 @@ int run_selftest() {
   int guard = 0;
   while (song_is_playing() && guard++ < 2000) song_update(25);
   check(!song_is_playing(), "playback finishes");
+  key_bind_t restored[4];
+  check(config_bind_get_keydown(DIK_F12, restored, 4) == 1 &&
+            restored[0].a == SM_NOTE_ON && restored[0].c == 64,
+        "song playback restores the user key map");
+  config_set_keymap("freepiano.map");
   config_set_key_mode(KEY_MODE_MAJOR);
 
   // Pause freezes the position; resume fast-forwards back to it.
@@ -246,6 +253,12 @@ int run_selftest() {
       std::ofstream midi_file(midi_path, std::ios::binary | std::ios::trunc);
       midi_file.write((const char*)midi, sizeof(midi));
     }
+    config_set_setting_group_count(2);
+    config_set_setting_group(1);
+    config_clear_key_setting();
+    config_bind_add_keydown(DIK_F12, key_bind_t(SM_NOTE_ON, 0, 60, 100));
+    uint32_t keyboard_groups = config_get_setting_group_count();
+    uint32_t keyboard_group = config_get_setting_group();
     check(song_open_midi(midi_path) == 0, "standard MIDI file opens");
     check(song_get_event_count() >= 3, "MIDI import creates events");
     check(song_get_length() == 500, "MIDI tempo maps to 500 ms");
@@ -256,7 +269,15 @@ int run_selftest() {
     song_update(600);
     check(!midi_any_note_active(60), "MIDI note stops");
     check(!song_is_playing(), "MIDI playback finishes");
+    key_bind_t preserved[4];
+    check(config_bind_get_keydown(DIK_F12, preserved, 4) == 1 &&
+              config_get_setting_group_count() == keyboard_groups &&
+              config_get_setting_group() == keyboard_group,
+          "MIDI playback preserves the key map");
     song_close();
+    config_set_setting_group_count(1);
+    config_set_setting_group(0);
+    config_set_keymap("freepiano.map");
     std::filesystem::remove(midi_path, ec);
   }
 
