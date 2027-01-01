@@ -56,6 +56,7 @@ class MainWindow : public QMainWindow {
   void onGroupChanged(int value);
   void onNewGroupCopy();
   void onKeySignatureChanged(int value);
+  void onKeyModeChanged(int index);
   void onVelocityChanged();
   void onOctaveChanged();
   void onVolumeChanged(int value);
@@ -95,6 +96,7 @@ class MainWindow : public QMainWindow {
   QSpinBox* group_spin_ = nullptr;
   QAction* new_group_action_ = nullptr;
   QSpinBox* key_sign_spin_ = nullptr;
+  QComboBox* key_mode_combo_ = nullptr;
   QSpinBox* vel0_spin_ = nullptr;
   QSpinBox* vel1_spin_ = nullptr;
   QSpinBox* oct0_spin_ = nullptr;

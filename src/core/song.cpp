@@ -179,7 +179,7 @@ static inline byte translate_note(byte ch, byte note) {
   int value = note;
   value += config_get_key_octshift(ch) * 12;
   value += config_get_key_transpose(ch);
-  if (config_get_follow_key(ch)) value += config_get_key_signature();
+  if (config_get_follow_key(ch)) value += config_get_key_signature_offset();
   return (byte)clamp_value(value, 0, 127);
 }
 
@@ -404,6 +404,20 @@ void song_output_event(byte a, byte b, byte c, byte d) {
       value = translate_value(op, value, change);
       value = clamp_value(value, -4, 7);
       config_set_key_signature((char)value);
+      break;
+    }
+
+    case SM_KEY_MODE: {
+      byte op = b;
+      char change = (char)c;
+      int value = config_get_key_mode();
+      if (op & SM_VALUE_SYNC) {
+        sync_event_add(SONG_SYNC_FLAG_KEYDOWN, a, (byte)(op & ~SM_VALUE_SYNC), c, 0);
+        return;
+      }
+      if ((op & 0x0f) == SM_VALUE_PRESS) delay_event_add(fixed_delay_timer, a, SM_VALUE_SET, (byte)value, 0);
+      value = translate_value(op, value, change);
+      config_set_key_mode((uint8_t)clamp_value(value, KEY_MODE_MAJOR, KEY_MODE_MINOR));
       break;
     }
 
@@ -644,6 +658,7 @@ void song_start_record() {
     config_set_setting_group((uint32_t)i);
     song_add_event(0, SM_SETTING_GROUP, SM_VALUE_SET, (byte)i, 0);
     song_add_event(0, SM_KEY_SIGNATURE, SM_VALUE_SET, (byte)config_get_key_signature(), 0);
+    song_add_event(0, SM_KEY_MODE, SM_VALUE_SET, (byte)config_get_key_mode(), 0);
 
     for (int ch = SM_INPUT_0; ch <= SM_INPUT_MAX; ++ch) {
       if (config_get_key_octshift((byte)ch))

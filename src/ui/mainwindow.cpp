@@ -65,12 +65,15 @@ QFrame* separator(QWidget* parent) {
   return line;
 }
 
-QString key_label(int value) {
-  // -4..7 maps to the diatonic degrees around C: F G A B C D E F G A B C.
-  static const char* names[12] = {"F", "G", "A", "B", "C", "D",
+QString key_label(int value, int mode) {
+  // -4..7 maps to diatonic degrees in C major or A natural minor.
+  static const char* major[12] = {"F", "G", "A", "B", "C", "D",
                                   "E", "F", "G", "A", "B", "C"};
+  static const char* minor[12] = {"D", "E", "F", "G", "A", "B",
+                                  "C", "D", "E", "F", "G", "A"};
   int v = std::clamp(value, -4, 7);
-  return QString::fromLatin1(names[v + 4]) + "(" + QString::number(value) + ")";
+  return QString::fromLatin1((mode == KEY_MODE_MINOR ? minor : major)[v + 4]) +
+         "(" + QString::number(value) + ")";
 }
 
 class KeySpinBox : public QSpinBox {
@@ -81,8 +84,14 @@ class KeySpinBox : public QSpinBox {
     lineEdit()->setReadOnly(true);
   }
 
+  void refreshText() {
+    if (QLineEdit* edit = lineEdit()) edit->setText(textFromValue(value()));
+  }
+
  protected:
-  QString textFromValue(int value) const override { return key_label(value); }
+  QString textFromValue(int value) const override {
+    return key_label(value, config_get_key_mode());
+  }
 };
 
 class SignedSpinBox : public QSpinBox {
@@ -168,6 +177,16 @@ void MainWindow::buildControls() {
   key_sign_spin_->setToolTip(fp_tr("曲调：音名 + 度数", "Key: note name + degree"));
   connect(key_sign_spin_, SIGNAL(valueChanged(int)), this, SLOT(onKeySignatureChanged(int)));
   bar->addWidget(key_sign_spin_);
+
+  key_mode_combo_ = new QComboBox(central);
+  key_mode_combo_->setObjectName("keyModeCombo");
+  key_mode_combo_->addItem(fp_tr("大调", "Major"), KEY_MODE_MAJOR);
+  key_mode_combo_->addItem(fp_tr("小调", "Minor"), KEY_MODE_MINOR);
+  key_mode_combo_->setFixedWidth(64);
+  key_mode_combo_->setFocusPolicy(Qt::NoFocus);
+  key_mode_combo_->setToolTip(fp_tr("大调 / A 自然小调", "Major / A natural minor"));
+  connect(key_mode_combo_, SIGNAL(currentIndexChanged(int)), this, SLOT(onKeyModeChanged(int)));
+  bar->addWidget(key_mode_combo_);
 
   bar->addWidget(control_label(fp_tr("力度", "Velocity"), central));
   vel0_spin_ = new QSpinBox(central);
@@ -479,11 +498,15 @@ void MainWindow::syncControls() {
   QSignalBlocker b6(oct1_spin_);
   QSignalBlocker b7(program_spin_);
   QSignalBlocker b8(volume_slider_);
+  QSignalBlocker b9(key_mode_combo_);
 
   int groups = (int)config_get_setting_group_count();
   group_spin_->setRange(0, std::max(0, groups - 1));
   group_spin_->setValue((int)config_get_setting_group());
   key_sign_spin_->setValue(config_get_key_signature());
+  int mode_index = key_mode_combo_->findData((int)config_get_key_mode());
+  if (mode_index >= 0) key_mode_combo_->setCurrentIndex(mode_index);
+  static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
   vel0_spin_->setValue(config_get_key_velocity(0));
   vel1_spin_->setValue(config_get_key_velocity(1));
   oct0_spin_->setValue(config_get_key_octshift(0));
@@ -519,6 +542,14 @@ void MainWindow::tick() {
   if ((int)config_get_key_signature() != key_sign_spin_->value()) {
     QSignalBlocker block(key_sign_spin_);
     key_sign_spin_->setValue(config_get_key_signature());
+  }
+  if (key_mode_combo_ &&
+      config_get_key_mode() != (uint8_t)key_mode_combo_->currentData().toInt()) {
+    QSignalBlocker block(key_mode_combo_);
+    int mode_index = key_mode_combo_->findData((int)config_get_key_mode());
+    if (mode_index >= 0) key_mode_combo_->setCurrentIndex(mode_index);
+    static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
+    keyboard_->update();
   }
   if ((int)config_get_key_velocity(0) != vel0_spin_->value()) {
     QSignalBlocker block(vel0_spin_);
@@ -955,6 +986,14 @@ void MainWindow::onNewGroupCopy() {
 
 void MainWindow::onKeySignatureChanged(int value) {
   config_set_key_signature((char)value);
+  keyboard_->update();
+  setFocus();
+}
+
+void MainWindow::onKeyModeChanged(int index) {
+  int mode = key_mode_combo_->itemData(index).toInt();
+  config_set_key_mode((uint8_t)mode);
+  static_cast<KeySpinBox*>(key_sign_spin_)->refreshText();
   keyboard_->update();
   setFocus();
 }

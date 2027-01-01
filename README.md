@@ -96,8 +96,9 @@ sudo cmake --install build          # 默认前缀 /usr/local
   键位脚本/乐曲回放更新；开启时会录入乐曲。
 * 有乐曲时，键盘和钢琴之间会显示播放 / 暂停 / 停止、进度条和倍速；拖动进度条可跳转，没有乐曲时隐藏。
 * `●` 录制、`▶` 播放、`❚❚` 暂停、`■` 停止；`Ctrl+O / Ctrl+S` 打开/保存 `.fpm`，`Ctrl+E` 导出 WAV。
-* 曲调控件显示音名和度数，例如 `B(-1)`、`C(0)`、`D(1)`、`E(2)`，范围为 -4 到 7；
-  F3/F4 也可在两端之间调节曲调。
+* 曲调控件旁有 **大调 / 小调** 选择，范围 -4 到 7；大调按 C 大调音阶显示，小调按 A 自然小调显示，
+  例如小调下为 `A(0)`、`B(1)`、`C(2)`、`D(3)`。标签和实际移调都按对应音阶计算，F3/F4 仍可调 -4..7。
+* 小调模式下，屏幕键盘的简谱数字也按 A 小调显示（A=1、B=2、C=3…）。
 * 八度控件范围为 -3 到 +3，正数显示 `+` 号。
 * 兼容 FreePiano 1.x 和 2.x 录制的 `.fpm`；2.x 的键位编号会转换成 Linux 扫描码，
   右手键位和 Play/Rec/Stop 等功能键显示在正确位置。
@@ -189,7 +190,7 @@ PulseAudio，请选择 “PulseAudio / PipeWire (default)”。默认的 mdaPian
 ## AUR
 
 `packaging/aur/` 中已经准备好 AUR 包（`PKGBUILD` + `.SRCINFO`，包名 `freepiano-linux`，
-版本 1.0.15），并已用 `makepkg` 本地构建验证。提交到 AUR 后可以：
+版本 1.1.0），并已用 `makepkg` 本地构建验证。提交到 AUR 后可以：
 
 ```bash
 yay -S freepiano-linux
@@ -206,7 +207,7 @@ GitHub Releases 也提供构建好的 pacman 包（已包含 `.desktop`、图标
 
 ```bash
 # 从 https://github.com/QPRS-6/freepiano-linux/releases 下载后
-sudo pacman -U freepiano-linux-1.0.15-1-x86_64.pkg.tar.zst
+sudo pacman -U freepiano-linux-1.1.0-1-x86_64.pkg.tar.zst
 ```
 
 该包未做 GPG 签名，`pacman -U` 可能会提示确认；也可以直接用上面的 AUR 方式本地编译。

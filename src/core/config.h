@@ -26,6 +26,9 @@
 #define NOTE_DIAPLAY_FIXED_DOH      1
 #define NOTE_DISPLAY_NAME           2
 
+#define KEY_MODE_MAJOR              0
+#define KEY_MODE_MINOR              1
+
 #define FP_LANG_ENGLISH             0
 #define FP_LANG_SCHINESE            1
 
@@ -86,6 +89,11 @@ void config_default_key_setting();
 // Per-group keyboard settings.
 void config_set_key_signature(char key);
 char config_get_key_signature();
+void config_set_key_mode(uint8_t mode);
+uint8_t config_get_key_mode();
+// Semitone offset of a key-signature degree in the given scale mode.
+int config_key_signature_offset(int value, uint8_t mode);
+int config_get_key_signature_offset();
 void config_set_key_transpose(uint8_t channel, char transpose);
 char config_get_key_transpose(uint8_t channel);
 void config_set_key_octshift(uint8_t channel, char shift);

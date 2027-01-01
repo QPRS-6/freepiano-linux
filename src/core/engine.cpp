@@ -197,7 +197,7 @@ void apply_midi() {
           byte ch = (byte)config_get_output_channel((byte)(r - 1));
           a = (byte)(op | ch);
           if ((op == 0x80 || op == 0x90) && config_get_midi_transpose()) {
-            int note = b + config_get_key_signature();
+            int note = b + config_get_key_signature_offset();
             b = (byte)std::clamp(note, 0, 127);
           }
         }

@@ -128,6 +128,15 @@ int run_selftest() {
   check(scan_failures == 0, "Qt scan-code regression cases");
   failures += scan_failures;
 
+  check(config_key_signature_offset(1, KEY_MODE_MAJOR) == 2,
+        "major key degree 1 is a whole tone");
+  check(config_key_signature_offset(2, KEY_MODE_MINOR) == 3,
+        "minor key degree 2 is a minor third");
+  check(config_key_signature_offset(7, KEY_MODE_MINOR) == 12,
+        "minor key degree 7 is an octave");
+  check(config_key_signature_offset(-4, KEY_MODE_MINOR) == -7,
+        "minor key degree -4 is a fifth below");
+
   // Key event -> note on C3 (48)
   song_send_event(SM_SYSTEM, SMS_KEY_EVENT, DIK_A, 1, false);
   check(midi_any_note_active(48), "pressing A produces C3");
@@ -135,6 +144,7 @@ int run_selftest() {
   check(!midi_any_note_active(48), "releasing A stops C3");
 
   // Record a short performance and round-trip it through the .fpm format.
+  config_set_key_mode(KEY_MODE_MINOR);
   std::string song_path = config_config_dir() + "/selftest.fpm";
   song_start_record();
   song_send_event(SM_SYSTEM, SMS_KEY_EVENT, DIK_A, 1, true);
@@ -175,9 +185,12 @@ int run_selftest() {
 
   song_start_playback();
   check(song_is_playing(), "playback starts");
+  check(config_get_key_mode() == KEY_MODE_MINOR,
+        "key mode survives .fpm round-trip");
   int guard = 0;
   while (song_is_playing() && guard++ < 2000) song_update(25);
   check(!song_is_playing(), "playback finishes");
+  config_set_key_mode(KEY_MODE_MAJOR);
 
   // Pause freezes the position; resume fast-forwards back to it.
   song_start_playback();
@@ -687,6 +700,7 @@ int main(int argc, char** argv) {
     auto* stop_button = window.findChild<QPushButton*>("stopButton");
     auto* speed_combo = window.findChild<QComboBox*>("speedCombo");
     auto* key_spin = window.findChild<QSpinBox*>("keySignatureSpin");
+    auto* key_mode_combo = window.findChild<QComboBox*>("keyModeCombo");
     auto* octave0 = window.findChild<QSpinBox*>("octave0Spin");
     auto* octave1 = window.findChild<QSpinBox*>("octave1Spin");
     QMetaObject::invokeMethod(&window, "tick", Qt::DirectConnection);
@@ -764,6 +778,11 @@ int main(int argc, char** argv) {
     std::printf("  [%s] speed combo changes playback speed\n", speed_ok ? "ok" : "FAIL");
     if (!speed_ok) ++failures;
 
+    if (key_mode_combo) {
+      int major_index = key_mode_combo->findData(KEY_MODE_MAJOR);
+      if (major_index >= 0) key_mode_combo->setCurrentIndex(major_index);
+    }
+    config_set_key_signature(0);
     bool key_ok = key_spin && key_spin->minimum() == -4 && key_spin->maximum() == 7 &&
                   key_spin->text() == "C(0)" && !key_spin->isReadOnly();
     if (key_ok) {
@@ -827,6 +846,31 @@ int main(int argc, char** argv) {
     if (!(key_f3_ok && key_f4_ok)) ++failures;
     std::printf("  [%s] key spin arrows are enabled\n", key_arrow_ok ? "ok" : "FAIL");
     if (!key_arrow_ok) ++failures;
+
+    bool mode_ok = key_mode_combo && key_spin &&
+                   key_mode_combo->findData(KEY_MODE_MINOR) >= 0;
+    if (mode_ok) {
+      key_spin->setValue(0);
+      key_mode_combo->setCurrentIndex(key_mode_combo->findData(KEY_MODE_MINOR));
+      mode_ok = config_get_key_mode() == KEY_MODE_MINOR && key_spin->text() == "A(0)";
+      key_spin->setValue(1);
+      mode_ok = mode_ok && key_spin->text() == "B(1)" &&
+                config_get_key_signature_offset() == 2;
+      key_spin->setValue(2);
+      mode_ok = mode_ok && key_spin->text() == "C(2)" &&
+                config_get_key_signature_offset() == 3;
+      key_spin->setValue(-4);
+      mode_ok = mode_ok && key_spin->text() == "D(-4)" &&
+                config_get_key_signature_offset() == -7;
+      key_spin->setValue(7);
+      mode_ok = mode_ok && key_spin->text() == "A(7)" &&
+                config_get_key_signature_offset() == 12;
+      key_mode_combo->setCurrentIndex(key_mode_combo->findData(KEY_MODE_MAJOR));
+      key_spin->setValue(0);
+      window.syncControls();
+    }
+    std::printf("  [%s] minor mode labels and transposition\n", mode_ok ? "ok" : "FAIL");
+    if (!mode_ok) ++failures;
 
     bool octave_ok = octave0 && octave1 && octave0->minimum() == -3 &&
                      octave0->maximum() == 3 && octave0->text() == "0" &&

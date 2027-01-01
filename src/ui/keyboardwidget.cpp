@@ -19,11 +19,16 @@
 
 namespace {
 
-QString doh_name(int note) {
-  static const char* names[12] = {"1", "#1", "2", "#2", "3", "4", "#4", "5", "#5", "6", "#6", "7"};
+QString doh_name(int note, uint8_t mode) {
+  // Major uses C as 1; A natural minor uses A as 1, so the same pitch class
+  // gets a different degree number.
+  static const char* major[12] = {"1", "#1", "2", "#2", "3", "4",
+                                  "#4", "5", "#5", "6", "#6", "7"};
+  static const char* minor[12] = {"3", "#3", "4", "#4", "5", "6",
+                                  "#6", "7", "#7", "1", "#1", "2"};
   if (note < 0) note = 0;
   if (note > 127) note = 127;
-  return QString::fromLatin1(names[note % 12]);
+  return QString::fromLatin1((mode == KEY_MODE_MINOR ? minor : major)[note % 12]);
 }
 
 }  // namespace
@@ -150,12 +155,12 @@ QString KeyboardWidget::label_for_key(uint8_t code, bool* is_note) const {
       int ch = e.b;
       int note = e.c + config_get_key_octshift((uint8_t)ch) * 12 + config_get_key_transpose((uint8_t)ch);
       int display = config_get_note_display();
-      if (display == NOTE_DIAPLAY_FIXED_DOH) note += config_get_key_signature();
+      if (display == NOTE_DIAPLAY_FIXED_DOH) note += config_get_key_signature_offset();
       if (display == NOTE_DISPLAY_NAME) {
         return QString::fromLatin1(config_get_note_name((uint8_t)clamp_value(note, 0, 127)));
       }
       *is_note = true;
-      return doh_name(note);
+      return doh_name(note, config_get_key_mode());
     }
     return QString::fromStdString(config_default_keylabel(e));
   }
@@ -164,8 +169,14 @@ QString KeyboardWidget::label_for_key(uint8_t code, bool* is_note) const {
   if (count > 0) {
     key_bind_t e = bind[0];
     if (e.a == SM_NOTE_ON || e.a == SM_NOTE_OFF) {
+      int note = e.c;
+      int display = config_get_note_display();
+      if (display == NOTE_DIAPLAY_FIXED_DOH) note += config_get_key_signature_offset();
+      if (display == NOTE_DISPLAY_NAME) {
+        return QString::fromLatin1(config_get_note_name((uint8_t)clamp_value(note, 0, 127)));
+      }
       *is_note = true;
-      return doh_name(e.c);
+      return doh_name(note, config_get_key_mode());
     }
     return QString::fromStdString(config_default_keylabel(e));
   }

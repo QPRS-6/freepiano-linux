@@ -42,6 +42,7 @@ static const name_t bind_names[] = {
 
 static const name_t action_names[] = {
   { "KeySignature", SM_KEY_SIGNATURE },
+  { "KeyMode", SM_KEY_MODE },
   { "Octave", SM_OCTAVE },
   { "Velocity", SM_VELOCITY },
   { "Channel", SM_CHANNEL },
@@ -66,6 +67,7 @@ static const name_t action_names[] = {
   { "Modulation", SM_MODULATION },
 
   { "曲调", SM_KEY_SIGNATURE },
+  { "调式", SM_KEY_MODE },
   { "八度", SM_OCTAVE },
   { "力度", SM_VELOCITY },
   { "通道", SM_CHANNEL },
@@ -186,6 +188,7 @@ struct setting_t {
   uint8_t key_velocity[16];
   uint8_t key_channel[16];
   int8_t key_signature;
+  uint8_t key_mode;
   uint8_t follow_key[16];
   int16_t midi_program[16];
   int16_t midi_controller[16][128];
@@ -194,6 +197,7 @@ struct setting_t {
 
   void clear() {
     key_signature = 0;
+    key_mode = KEY_MODE_MAJOR;
     keydown_map.clear();
     keyup_map.clear();
     for (auto& l : key_label) {
@@ -771,6 +775,25 @@ uint32_t config_bind_get_color(uint8_t code) {
 void config_set_key_signature(char key) { fp_lock lock; settings[current_setting].key_signature = key; }
 char config_get_key_signature() { return settings[current_setting].key_signature; }
 
+void config_set_key_mode(uint8_t mode) {
+  fp_lock lock;
+  settings[current_setting].key_mode = mode == KEY_MODE_MINOR ? KEY_MODE_MINOR : KEY_MODE_MAJOR;
+}
+uint8_t config_get_key_mode() {
+  fp_lock lock;
+  return settings[current_setting].key_mode;
+}
+
+int config_key_signature_offset(int value, uint8_t mode) {
+  static const int major[12] = {-7, -5, -3, -1, 0, 2, 4, 5, 7, 9, 11, 12};
+  static const int minor[12] = {-7, -5, -4, -2, 0, 2, 3, 5, 7, 8, 10, 12};
+  int v = clamp_value(value, -4, 7) + 4;
+  return (mode == KEY_MODE_MINOR ? minor : major)[v];
+}
+int config_get_key_signature_offset() {
+  return config_key_signature_offset(config_get_key_signature(), config_get_key_mode());
+}
+
 void config_set_key_transpose(uint8_t channel, char transpose) {
   fp_lock lock;
   if (channel < 16) settings[current_setting].key_transpose[channel] = transpose;
@@ -967,6 +990,7 @@ std::string config_default_keylabel(key_bind_t bind) {
     case SM_SUSTAIN: return std::string("Sust") + op_suffix(bind.c, (int8_t)bind.d);
     case SM_MODULATION: return std::string("Mod") + op_suffix(bind.c, (int8_t)bind.d);
     case SM_KEY_SIGNATURE: return std::string("Key") + op_suffix(bind.b, (int8_t)bind.c);
+    case SM_KEY_MODE: return std::string("Mode") + op_suffix(bind.b, (int8_t)bind.c);
     case SM_TRANSPOSE: return std::string("Trsp") + op_suffix(bind.c, (int8_t)bind.d);
     case SM_FOLLOW_KEY: return "Follow";
     case SM_OCTAVE: return std::string("Oct") + op_suffix(bind.c, (int8_t)bind.d);
@@ -1003,6 +1027,7 @@ static bool parse_event(Parser& p, key_bind_t* e) {
       break;
 
     case SM_KEY_SIGNATURE:
+    case SM_KEY_MODE:
     case SM_VOLUME:
     case SM_SETTING_GROUP: {
       uint32_t op = SM_VALUE_SET;
@@ -1354,6 +1379,7 @@ std::string print_event(const key_bind_t& e) {
   out += print_action_name(e.a);
   switch (e.a) {
     case SM_KEY_SIGNATURE:
+    case SM_KEY_MODE:
     case SM_VOLUME:
     case SM_SETTING_GROUP:
       out += "\t" + print_op(e.b) + "\t" + std::to_string((int8_t)e.c);
@@ -1420,6 +1446,7 @@ std::string config_dump_keybind(uint8_t code, bool with_bind) {
 static void append_key_settings(std::string& out) {
   uint32_t group = config_get_setting_group();
   out += print_event(key_bind_t(SM_KEY_SIGNATURE, SM_VALUE_SET, (uint8_t)config_get_key_signature(), 0)) + "\n";
+  out += print_event(key_bind_t(SM_KEY_MODE, SM_VALUE_SET, (uint8_t)config_get_key_mode(), 0)) + "\n";
 
   for (int ch = SM_INPUT_0; ch <= SM_INPUT_MAX; ++ch) {
     int v = config_get_key_octshift((uint8_t)ch);
